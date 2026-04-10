@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;background:#f5f5f0;color:#111;padding:1.5rem;min-height:100vh}
+h1{font-size:20px;font-weight:500;margin-bottom:4px}
+.sub{font-size:13px;color:#666;margin-bottom:1.5rem}
+.upload-area{border:1.5px dashed rgba(0,0,0,.25);border-radius:12px;padding:2.5rem 1.5rem;text-align:center;background:#fff;cursor:pointer;transition:border-color .2s}
+.upload-area:hover{border-color:rgba(0,0,0,.4)}
+.upload-area input{display:none}
+.upload-icon{font-size:32px;margin-bottom:.75rem}
+.upload-label{font-size:15px;font-weight:500;margin-bottom:4px}
+.upload-hint{font-size:12px;color:#666}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 18px;font-size:14px;font-weight:500;border:0.5px solid rgba(0,0,0,.25);border-radius:8px;background:transparent;color:#111;cursor:pointer;margin-top:1rem;transition:background .15s}
+.btn:hover{background:#f0f0e8}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn-primary{background:#1a5fb4;color:#fff;border-color:#1a5fb4}
+.btn-primary:hover{background:#164f9c}
+.loading{display:none;align-items:center;gap:10px;font-size:14px;color:#666;margin-top:1rem}
+.spinner{width:18px;height:18px;border:2px solid rgba(0,0,0,.2);border-top-color:#1a5fb4;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.results{display:none;margin-top:1.5rem}
+.server-card{background:#fff;border:0.5px solid rgba(0,0,0,.15);border-radius:12px;padding:1rem 1.25rem;margin-bottom:1rem}
+.server-name{font-size:16px;font-weight:500}
+.server-meta{font-size:12px;color:#666;margin-top:2px}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:1rem 0}
+.metric{background:#f5f5f0;border-radius:8px;padding:.75rem 1rem}
+.metric-label{font-size:11px;color:#666;margin-bottom:4px}
+.metric-val{font-size:22px;font-weight:500}
+.metric.danger .metric-val{color:#a32d2d}
+.metric.warn .metric-val{color:#854f0b}
+.metric.info .metric-val{color:#185fa5}
+.metric.ok .metric-val{color:#3b6d11}
+.section-title{font-size:13px;font-weight:500;color:#666;margin:1rem 0 .5rem;text-transform:uppercase;letter-spacing:.04em}
+.tag-list{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:1rem}
+.tag{display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:6px;font-size:13px}
+.tag.danger{background:#fcebeb;color:#791f1f}
+.tag.warn{background:#faeeda;color:#633806}
+.tag.info{background:#e6f1fb;color:#0c447c}
+.tag.ok{background:#eaf3de;color:#27500a}
+.tag.neutral{background:#f0f0e8;color:#555}
+.detail-block{background:#fff;border:0.5px solid rgba(0,0,0,.15);border-radius:10px;overflow:hidden;margin-bottom:.75rem}
+.detail-header{padding:.6rem 1rem;font-size:13px;font-weight:500;cursor:pointer;display:flex;justify-content:space-between;align-items:center}
+.detail-header.danger{background:#fcebeb;color:#791f1f}
+.detail-header.warn{background:#faeeda;color:#633806}
+.detail-header.info{background:#e6f1fb;color:#0c447c}
+.detail-header.ok{background:#eaf3de;color:#27500a}
+.detail-header.neutral{background:#f0f0e8}
+.detail-body{padding:.75rem 1rem;font-size:13px;display:none}
+.detail-body.open{display:block}
+.period-row{display:flex;justify-content:space-between;padding:3px 0;border-bottom:0.5px solid rgba(0,0,0,.1)}
+.period-row:last-child{border:none}
+.analysis-text{font-size:14px;line-height:1.7;color:#111;white-space:pre-wrap;background:#fff;border:0.5px solid rgba(0,0,0,.15);border-radius:10px;padding:1rem 1.25rem;margin-top:.5rem}
+.file-info{display:none;align-items:center;gap:8px;margin-top:.75rem;font-size:13px;color:#666}
+.file-name{font-weight:500;color:#111}
+.error-box{background:#fcebeb;color:#791f1f;border:0.5px solid #f09595;border-radius:8px;padding:.75rem 1rem;font-size:13px;margin-top:1rem;display:none}
+</style>
+</head>
+<body>
+
+<h1>Analisador de Frequência SIAPE</h1>
+<p class="sub">Carregue o relatório PDF para obter um resumo detalhado das ocorrências do servidor.</p>
+
+<div class="upload-area" onclick="document.getElementById('fileInput').click()">
+  <div class="upload-icon">📄</div>
+  <p class="upload-label">Clique para selecionar o PDF</p>
+  <p class="upload-hint">Relatório de seleção de frequência — SIAPE/UFRGS</p>
+  <input type="file" id="fileInput" accept=".pdf" onchange="onFileSelect(event)">
+</div>
+
+<div class="file-info" id="fileInfo">
+  <span>📎</span>
+  <span class="file-name" id="fileName"></span>
+  <span id="fileSize"></span>
+</div>
+
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+  <button class="btn btn-primary" id="analyzeBtn" onclick="analyze()" disabled>Analisar relatório ↗</button>
+  <button class="btn" id="clearBtn" onclick="clearAll()" style="display:none">Limpar</button>
+</div>
+
+<div class="loading" id="loading">
+  <div class="spinner"></div>
+  <span id="loadingMsg">Lendo o relatório e analisando ocorrências…</span>
+</div>
+
+<div class="error-box" id="errorBox"></div>
+<div class="results" id="results"></div>
+
+<script>
+let selectedFile = null;
+
+function onFileSelect(e) {
+  const f = e.target.files[0];
+  if (!f) return;
+  selectedFile = f;
+  document.getElementById('fileName').textContent = f.name;
+  document.getElementById('fileSize').textContent = '(' + (f.size / 1024).toFixed(0) + ' KB)';
+  document.getElementById('fileInfo').style.display = 'flex';
+  document.getElementById('analyzeBtn').disabled = false;
+  document.getElementById('results').style.display = 'none';
+  document.getElementById('errorBox').style.display = 'none';
+}
+
+function clearAll() {
+  selectedFile = null;
+  document.getElementById('fileInput').value = '';
+  document.getElementById('fileInfo').style.display = 'none';
+  document.getElementById('analyzeBtn').disabled = true;
+  document.getElementById('clearBtn').style.display = 'none';
+  document.getElementById('results').style.display = 'none';
+  document.getElementById('errorBox').style.display = 'none';
+}
+
+function toBase64(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result.split(',')[1]);
+    r.onerror = () => rej(new Error('Falha ao ler o arquivo'));
+    r.readAsDataURL(file);
+  });
+}
+
+function safeParseJson(raw) {
+  const clean = raw.replace(/```json|```/g, '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '').replace(/,\s*([\]}])/g, '$1').trim();
+  const m = clean.match(/\{[\s\S]*\}/);
+  if (!m) throw new Error('JSON não encontrado');
+  let s = m[0];
+  s = s.replace(/"analise_narrativa"\s*:\s*"([\s\S]*?)"\s*,\s*"alertas"/g, (_, txt) => {
+    const escaped = txt.replace(/\n/g, ' ').replace(/"/g, '\\"').replace(/\\\\/g, '\\');
+    return `"analise_narrativa": "${escaped}", "alertas"`;
+  });
+  return JSON.parse(s);
+}
+
+const SYSTEM = `Você é um especialista em análise de registros funcionais de servidores públicos federais brasileiros.
+Analise o relatório de frequência SIAPE e retorne SOMENTE JSON válido, sem markdown, sem texto fora do JSON.
+Use aspas duplas. Não use quebras de linha dentro de valores string. Escape aspas internas com \\.
+
+Estrutura obrigatória:
+{
+  "servidor": {"nome":"","matricula_siape":"","matricula_vinculo":"","orgao":"","data_posse":"","periodo_relatorio":""},
+  "resumo": {"dias_ferias":0,"dias_teletrabalho":0,"dias_trabalho_remoto_covid":0,"dias_trabalho_presencial_covid":0,"dias_licenca_saude":0,"dias_licenca_nojo":0,"dias_licenca_familia":0,"dias_folga":0,"dias_feriado":0,"dias_ausencia_compensar":0,"dias_desconto_transporte":0},
+  "ocorrencias_criticas": [
+    {"tipo":"","codigo":"","classificacao":"falta_nao_justificada|ausencia_compensar|desconto|licenca_medica|licenca_familia|licenca_nojo|outra","total_dias":0,"periodos":[{"inicio":"DD/MM/AAAA","fim":"DD/MM/AAAA","dias":0}],"observacao":""}
+  ],
+  "analise_narrativa": "Texto corrido sem quebras de linha. Maximo 300 palavras.",
+  "alertas": ["alerta 1","alerta 2"]
+}
+
+Regras de classificacao:
+- falta_nao_justificada: ausencia sem justificativa legal registrada
+- ausencia_compensar: codigo 83 ou 110
+- desconto: codigo 35
+- licenca_medica: codigo 11
+- licenca_familia: codigo 12
+- licenca_nojo: codigo 14
+- Inclua em ocorrencias_criticas tudo que nao seja: ferias (4), teletrabalho (102), remoto COVID (90), presencial COVID (91), sabado (95), domingo (96), feriado (97), folga (94).`;
+
+async function analyze() {
+  if (!selectedFile) return;
+  document.getElementById('analyzeBtn').disabled = true;
+  document.getElementById('loading').style.display = 'flex';
+  document.getElementById('errorBox').style.display = 'none';
+  document.getElementById('results').style.display = 'none';
+
+  const msgs = ['Lendo o relatório e analisando ocorrências…','Identificando tipos de faltas e licenças…','Calculando totais e gerando análise…'];
+  let mi = 0;
+  const lt = setInterval(() => { document.getElementById('loadingMsg').textContent = msgs[++mi % msgs.length]; }, 3500);
+
+  try {
+    const b64 = await toBase64(selectedFile);
+    const payload = {
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 4000,
+      system: SYSTEM,
+      messages: [{ role: 'user', content: [
+        { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: b64 } },
+        { type: 'text', text: 'Analise este relatório de frequência SIAPE e retorne o JSON conforme instruído.' }
+      ]}]
+    };
+
+    let data, resp;
+    for (let t = 1; t <= 3; t++) {
+      if (t > 1) {
+        document.getElementById('loadingMsg').textContent = `Servidor ocupado. Tentativa ${t}/3…`;
+        await new Promise(r => setTimeout(r, 4000 * t));
+      }
+      resp = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      data = await resp.json();
+      if (resp.ok) break;
+      if (data.error?.type !== 'overloaded_error' || t === 3) throw new Error(data.error?.message || 'Erro na API');
+    }
+    clearInterval(lt);
+    if (!resp.ok) throw new Error(data.error?.message || 'Erro na API');
+
+    const raw = data.content.map(c => c.text || '').join('');
+    let parsed;
+    try {
+      const clean = raw.replace(/```json|```/g, '').trim();
+      const m = clean.match(/\{[\s\S]*\}/);
+      if (!m) throw new Error('sem JSON');
+      parsed = JSON.parse(m[0]);
+    } catch(e) {
+      try { parsed = safeParseJson(raw); }
+      catch(e2) { throw new Error('Não foi possível interpretar a resposta. Tente novamente.'); }
+    }
+
+    renderResults(parsed);
+    document.getElementById('clearBtn').style.display = 'inline-flex';
+  } catch(err) {
+    clearInterval(lt);
+    const eb = document.getElementById('errorBox');
+    eb.textContent = 'Erro: ' + err.message;
+    eb.style.display = 'block';
+  } finally {
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('analyzeBtn').disabled = false;
+  }
+}
+
+function classCor(c) {
+  if (c === 'falta_nao_justificada' || c === 'ausencia_compensar') return 'danger';
+  if (c === 'desconto' || c === 'licenca_medica') return 'warn';
+  if (c === 'licenca_familia' || c === 'licenca_nojo') return 'info';
+  return 'neutral';
+}
+
+function classLabel(c) {
+  return {falta_nao_justificada:'Falta não justificada',ausencia_compensar:'Ausência a compensar',desconto:'Desconto',licenca_medica:'Licença médica',licenca_familia:'Licença por doença na família',licenca_nojo:'Licença nojo',outra:'Outra ocorrência'}[c] || c;
+}
+
+function renderResults(d) {
+  const srv = d.servidor || {}, res = d.resumo || {}, ocs = d.ocorrencias_criticas || [], alertas = d.alertas || [];
+  const temFalta = ocs.filter(o => o.classificacao==='falta_nao_justificada').reduce((s,o)=>s+(o.total_dias||0),0);
+  const temComp = ocs.filter(o => o.classificacao==='ausencia_compensar').reduce((s,o)=>s+(o.total_dias||0),0);
+  const temLic = ocs.filter(o => o.classificacao.startsWith('licenca')).reduce((s,o)=>s+(o.total_dias||0),0);
+
+  let html = `<div class="server-card">
+    <div class="server-name">${srv.nome||'—'}</div>
+    <div class="server-meta">Matrícula SIAPE: ${srv.matricula_siape||'—'} | Vínculo: ${srv.matricula_vinculo||'—'} | Posse: ${srv.data_posse||'—'}</div>
+    <div class="server-meta">Órgão: ${srv.orgao||'—'} | Período: ${srv.periodo_relatorio||'—'}</div>
+  </div>
+  <div class="metrics">
+    <div class="metric ${temFalta>0?'danger':'ok'}"><div class="metric-label">Faltas não justificadas</div><div class="metric-val">${temFalta}</div></div>
+    <div class="metric ${temComp>0?'warn':'ok'}"><div class="metric-label">Ausências a compensar</div><div class="metric-val">${temComp}</div></div>
+    <div class="metric ${temLic>0?'warn':'ok'}"><div class="metric-label">Dias de licença médica</div><div class="metric-val">${temLic}</div></div>
+    <div class="metric info"><div class="metric-label">Dias de férias</div><div class="metric-val">${res.dias_ferias||0}</div></div>
+    <div class="metric ok"><div class="metric-label">Teletrabalho</div><div class="metric-val">${(res.dias_teletrabalho||0)+(res.dias_trabalho_remoto_covid||0)}</div></div>
+  </div>`;
+
+  if (alertas.length) {
+    html += `<div class="section-title">Alertas</div><div class="tag-list">` + alertas.map(a => `<div class="tag danger">⚠ ${a}</div>`).join('') + `</div>`;
+  }
+
+  if (ocs.length) {
+    html += `<div class="section-title">Ocorrências relevantes</div>`;
+    const grupos = {};
+    ocs.forEach(o => { if (!grupos[o.classificacao]) grupos[o.classificacao]=[]; grupos[o.classificacao].push(o); });
+    ['falta_nao_justificada','ausencia_compensar','desconto','licenca_medica','licenca_familia','licenca_nojo','outra'].forEach(k => {
+      if (!grupos[k]) return;
+      grupos[k].forEach((o,i) => {
+        const cor = classCor(k), id = `detail_${k}_${i}`, total = o.total_dias||0;
+        html += `<div class="detail-block"><div class="detail-header ${cor}" onclick="toggle('${id}')"><span>${classLabel(k)} — ${o.tipo||''} ${o.codigo?'('+o.codigo+')':''}</span><span>${total} dia${total!==1?'s':''} ▾</span></div><div class="detail-body" id="${id}">`;
+        if (o.observacao) html += `<p style="margin-bottom:.5rem;color:#666">${o.observacao}</p>`;
+        (o.periodos||[]).forEach(p => { html += `<div class="period-row"><span>${p.inicio}${p.fim&&p.fim!==p.inicio?' → '+p.fim:''}</span><span>${p.dias} dia${p.dias!==1?'s':''}</span></div>`; });
+        html += `</div></div>`;
+      });
+    });
+  }
+
+  if (d.analise_narrativa) html += `<div class="section-title">Análise detalhada</div><div class="analysis-text">${d.analise_narrativa}</div>`;
+
+  const r = document.getElementById('results');
+  r.innerHTML = html;
+  r.style.display = 'block';
+}
+
+function toggle(id) { const el=document.getElementById(id); if(el) el.classList.toggle('open'); }
+</script>
+</body>
+</html>
